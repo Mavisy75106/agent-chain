@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🧠 AI Agent 思維鏈可視化儀表板</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  :root{--bg:#050510;--surface:#0f0f1f;--border:#1a1a3a;--text:#c8c8e0;--accent:#00d4ff;--accent2:#ff6bff;--accent3:#00ff88;--accent4:#ffdd00}
+  body{background:var(--bg);color:var(--text);font-family:'Segoe UI','Noto Sans TC',sans-serif;min-height:100vh;overflow-x:hidden}
+  #header{background:linear-gradient(135deg,rgba(5,5,20,.95),rgba(10,10,30,.95));border-bottom:1px solid var(--border);padding:18px 20px;text-align:center;position:sticky;top:0;z-index:100;backdrop-filter:blur(12px)}
+  #header h1{font-size:24px;font-weight:700;background:linear-gradient(135deg,var(--accent),var(--accent2),var(--accent3));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+  #header p{font-size:12px;color:#666;margin-top:3px}
+  #main{max-width:1100px;margin:0 auto;padding:14px;display:flex;flex-direction:column;gap:12px}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px}
+  .card h2{font-size:14px;margin-bottom:8px;display:flex;align-items:center;gap:6px}
+  input[type=range]{-webkit-appearance:none;width:100%;height:5px;background:rgba(255,255,255,.08);border-radius:3px;outline:none;margin:6px 0}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;background:linear-gradient(135deg,var(--accent),var(--accent2));border-radius:50%;cursor:pointer;box-shadow:0 0 8px var(--accent)}
+  .slider-row{display:flex;align-items:center;gap:10px;margin:4px 0}
+  .slider-row label{font-size:11px;color:#888;min-width:90px}
+  .slider-row .val{font-size:11px;color:var(--accent);min-width:60px;text-align:right}
+  button{background:linear-gradient(135deg,var(--accent),var(--accent2));border:none;border-radius:8px;padding:10px 20px;color:#000;font-weight:700;font-size:13px;cursor:pointer;transition:transform .15s}
+  button:hover{transform:scale(1.04)}
+  button:active{transform:scale(.96)}
+  button.outline{background:transparent;border:1px solid var(--border);color:var(--text)}
+  .stat{background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:8px;padding:10px;text-align:center}
+  .stat .num{font-size:20px;font-weight:700;color:var(--accent2)}
+  .stat .lbl{font-size:10px;color:#666;margin-top:2px}
+  #chain-container{position:relative;height:450px;border-radius:10px;border:1px solid var(--border);overflow:hidden;background:#020208}
+  canvas#chain-canvas{width:100%;height:100%;display:block}
+  .tag{display:inline-block;padding:2px 8px;border-radius:10px;font-size:10px;background:rgba(255,255,255,.05);border:1px solid var(--border);color:#777;margin:2px}
+  .info{font-size:12px;line-height:1.6;color:#888}
+  .info strong{color:var(--accent4)}
+  #step-list{max-height:300px;overflow-y:auto;display:flex;flex-direction:column;gap:6px}
+  .step-item{background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:8px;padding:10px 12px;display:flex;align-items:flex-start;gap:10px;transition:all .3s}
+  .step-item.active{border-color:var(--accent2);background:rgba(255,107,255,.08)}
+  .step-item.done{border-color:var(--accent3);opacity:.7}
+  .step-num{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0;background:var(--border)}
+  .step-item.active .step-num{background:var(--accent2);color:#000}
+  .step-item.done .step-num{background:var(--accent3);color:#000}
+  .step-content{flex:1}
+  .step-title{font-size:12px;font-weight:600;color:var(--text)}
+  .step-desc{font-size:11px;color:#888;margin-top:3px}
+  .step-meta{display:flex;gap:8px;margin-top:4px}
+  .step-tag{font-size:9px;padding:2px 6px;border-radius:4px;background:rgba(255,255,255,.05);color:#777}
+  #thought-bubble{background:rgba(0,0,0,.3);border-radius:10px;padding:12px;font-size:12px;color:#aaa;line-height:1.6;min-height:80px;white-space:pre-wrap;font-family:'Courier New',monospace}
+  .protocol-diagram{background:rgba(0,0,0,.2);border-radius:8px;padding:12px;font-size:11px;color:#888;line-height:1.5;white-space:pre;font-family:'Courier New',monospace}
+  .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+</style>
+</head>
+<body>
+<div id="header">
+  <h1>🧠 AI Agent 思維鏈可視化儀表板</h1>
+  <p>探索 Agent 如何逐步推理、規劃、執行任務的完整流程</p>
+</div>
+<div id="main">
+  <div class="card">
+    <h2>⚙️ Agent 配置</h2>
+    <div class="slider-row"><label>推理深度</label><input type="range" id="depth" min="1" max="5" value="3"><span class="val" id="depth-val">3</span></div>
+    <div class="slider-row"><label>思考速度</label><input type="range" id="speed" min="100" max="2000" value="800"><span class="val" id="speed-val">800ms</span></div>
+    <div class="slider-row"><label>探索範圍</label><input type="range" id="exploration" min="1" max="5" value="3"><span class="val" id="exploration-val">3</span></div>
+    <div class="grid-2" style="margin-top:8px">
+      <button onclick="startChain()" id="btn-start">🚀 啟動思維鏈</button>
+      <button class="outline" onclick="resetChain()">🔄 重設</button>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <h2>🔗 思維鏈可視化 <span class="tag">即時渲染</span></h2>
+      <div id="chain-container">
+        <canvas id="chain-canvas"></canvas>
+      </div>
+    </div>
+    <div class="card">
+      <h2>💭 Agent 內心獨白</h2>
+      <div id="thought-bubble">等待 Agent 啟動...</div>
+      <div style="margin-top:8px">
+        <h2 style="font-size:13px;margin-bottom:6px">📋 步驟清單</h2>
+        <div id="step-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>📊 執行統計</h2>
+    <div class="grid-3">
+      <div class="stat"><div class="num" id="st-nodes">0</div><div class="lbl">節點數</div></div>
+      <div class="stat"><div class="num" id="st-decisions">0</div><div class="lbl">決策點</div></div>
+      <div class="stat"><div class="num" id="st-time">0ms</div><div class="lbl">總耗時</div></div>
+      <div class="stat"><div class="num" id="st-efficiency">0%</div><div class="lbl">效率</div></div>
+      <div class="stat"><div class="num" id="st-branches">0</div><div class="lbl">分支探索</div></div>
+      <div class="stat"><div class="num" id="st-success">0</div><div class="lbl">成功路徑</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>📖 Chain of Thought 技術解析</h2>
+    <div class="info">
+      <p><strong>Chain of Thought (CoT)</strong> 是讓 AI Agent 展現推理過程的關鍵技術：</p>
+      <p>• <strong>規劃階段</strong>：Agent 將複雜任務分解為可執行的子任務</p>
+      <p>• <strong>推理階段</strong>：逐步分析每個子任務的可行性和依賴關係</p>
+      <p>• <strong>反思階段</strong>：評估當前策略，決定是否需要調整方向</p>
+      <p>• <strong>執行階段</strong>：按照規劃執行，並根據反饋動態調整</p>
+    </div>
+    <div class="protocol-diagram" id="proto-diagram">等待思維鏈啟動...
+</div>
+  </div>
+</div>
+<script>
+const canvas=document.getElementById('chain-canvas');
+const ctx=canvas.getContext('2d');
+let W,H;
+
+let nodes=[],edges=[],activeNode=-1,stepQueue=[],currentStep=0;
+let animProgress=0,chainStarted=false,chainFinished=false;
+let startTime=0,totalTime=0;
+let decisions=0,branches=0,successPath=0;
+
+function resize(){
+  const r=document.getElementById('chain-container').getBoundingClientRect();
+  W=r.width;H=r.height;
+  canvas.width=W*2;canvas.height=H*2;
+  ctx.setTransform(2,0,0,2,0,0);
+}
+window.addEventListener('resize',()=>{resize();if(nodes.length>0)render()});
+
+const taskTemplates=[
+  {name:'搜尋相關資料',desc:'使用搜尋引擎收集最新資訊',type:'search'},
+  {name:'分析資訊結構',desc:'整理和分類收集到的資訊',type:'analyze'},
+  {name:'生成初步方案',desc:'基於分析結果制定解決方案',type:'generate'},
+  {name:'驗證方案可行性',desc:'評估方案的可行性和風險',type:'verify'},
+  {name:'執行主要任務',desc:'按照優化後的方案執行',type:'execute'},
+  {name:'收集反饋結果',desc:'評估執行結果並收集反饋',type:'feedback'},
+  {name:'反思與優化',desc:'分析執行過程，優化策略',type:'reflect'}
+];
+
+function generateChain(){
+  nodes=[];edges=[];
+  const depth=parseInt(document.getElementById('depth').value);
+  const exploration=parseInt(document.getElementById('exploration').value);
+  
+  // Create chain nodes
+  const numSteps=Math.min(3+depth*2,8);
+  const nodesPerLayer=1+Math.floor(Math.random()*exploration);
+  
+  for(let layer=0;layer<numSteps;layer++){
+    const y=(layer/(numSteps-1))*H*0.8+H*0.1;
+    const layerNodes=Math.min(nodesPerLayer+(Math.random()>0.7?1:0),3);
+    const startX=W/2-(layerNodes-1)*50;
+    
+    for(let i=0;i<layerNodes;i++){
+      const x=startX+i*100;
+      const step=taskTemplates[layer%taskTemplates.length];
+      nodes.push({
+        x:x,y:y,
+        label:step.name,
+        desc:step.desc,
+        type:step.type,
+        layer:layer,
+        id:nodes.length
+      });
+    }
+  }
+  
+  // Create edges (connections between layers)
+  for(let i=0;i<nodes.length;i++){
+    const layer=nodes[i].layer;
+    if(layer<nodes.length-1){
+      const nextLayerNodes=nodes.filter(n=>n.layer===layer+1);
+      const target=nextLayerNodes[Math.floor(Math.random()*nextLayerNodes.length)];
+      edges.push({from:i,to:target.id,progress:0});
+    }
+  }
+  
+  return numSteps;
+}
+
+function render(){
+  ctx.fillStyle='#020208';
+  ctx.fillRect(0,0,W,H);
+  
+  // Grid
+  ctx.strokeStyle='rgba(255,255,255,0.02)';
+  ctx.lineWidth=0.5;
+  for(let x=0;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke()}
+  for(let y=0;y<H;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}
+  
+  if(!chainStarted||nodes.length===0)return;
+  
+  // Draw edges
+  edges.forEach((edge,i)=>{
+    const from=nodes[edge.from];
+    const to=nodes[edge.to];
+    if(!from||!to)return;
+    
+    const isComplete=edge.progress>=1;
+    const isActive=edge.from===activeNode||edge.to===activeNode;
+    
+    ctx.beginPath();
+    ctx.moveTo(from.x,from.y+15);
+    ctx.lineTo(to.x,to.y-15);
+    ctx.strokeStyle=isActive?'rgba(255,107,255,0.6)':isComplete?'rgba(0,255,136,0.3)':'rgba(255,255,255,0.08)';
+    ctx.lineWidth=isActive?3:1;
+    ctx.stroke();
+    
+    // Animated packet on active edge
+    if(isActive&&edge.progress<1){
+      const t=edge.progress;
+      const px=from.x+(to.x-from.x)*t;
+      const py=from.y+15+(to.y-15-from.y-15)*t;
+      ctx.beginPath();
+      ctx.arc(px,py,3,0,Math.PI*2);
+      ctx.fillStyle='#ff6bff';
+      ctx.fill();
+    }
+  });
+  
+  // Draw nodes
+  nodes.forEach((node,i)=>{
+    const isActive=i===activeNode;
+    const isDone=i<activeNode;
+    const isNext=i===activeNode+1;
+    
+    // Glow
+    const grad=ctx.createRadialGradient(node.x,node.y,0,node.x,node.y,25);
+    if(isActive){
+      grad.addColorStop(0,'rgba(255,107,255,0.4)');
+    }else if(isDone){
+      grad.addColorStop(0,'rgba(0,255,136,0.2)');
+    }else{
+      grad.addColorStop(0,'rgba(255,255,255,0.1)');
+    }
+    grad.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=grad;
+    ctx.beginPath();
+    ctx.arc(node.x,node.y,25,0,Math.PI*2);
+    ctx.fill();
+    
+    // Circle
+    ctx.beginPath();
+    ctx.arc(node.x,node.y,12,0,Math.PI*2);
+    ctx.fillStyle=isActive?'rgba(255,107,255,0.2)':isDone?'rgba(0,255,136,0.15)':'rgba(255,255,255,0.05)';
+    ctx.fill();
+    ctx.strokeStyle=isActive?'#ff6bff':isDone?'#00ff88':'#333';
+    ctx.lineWidth=isActive?3:1;
+    ctx.stroke();
+    
+    // Icon based on type
+    ctx.fillStyle=isActive?'#ff6bff':isDone?'#00ff88':'#888';
+    ctx.font='12px sans-serif';
+    ctx.textAlign='center';
+    const icons={search:'🔍',analyze:'📊',generate:'💡',verify:'✅',execute:'⚡',feedback:'📡',reflect:'🔄'};
+    ctx.fillText(icons[node.type]||'🔹',node.x,node.y+4);
+    
+    // Label
+    ctx.fillStyle=isActive?'#fff':'#888';
+    ctx.font=(isActive?'bold ':'')+'10px sans-serif';
+    ctx.fillText(node.label,node.x,node.y+28);
+  });
+  
+  // Animate edge progress
+  if(chainStarted&&!chainFinished){
+    edges.forEach(edge=>{
+      if(edge.progress<1){
+        edge.progress=Math.min(1,edge.progress+0.02);
+      }
+    });
+  }
+}
+
+function processStep(){
+  if(currentStep>=nodes.length||chainFinished)return;
+  
+  activeNode=currentStep;
+  const node=nodes[currentStep];
+  
+  // Update thought bubble
+  const thoughts=[
+    `正在執行：${node.label}...`,
+    `分析步驟：${node.desc}`,
+    `決策點：需要評估 ${Math.floor(Math.random()*5)+2} 個可能的執行路徑`,
+    `反思：當前策略是否最优？探索更多可能性...`,
+    `優化：根據反饋調整執行順序`
+  ];
+  document.getElementById('thought-bubble').textContent=thoughts[currentStep%thoughts.length];
+  
+  // Update stats
+  decisions++;
+  if(Math.random()>0.7)branches++;
+  
+  // Update step list
+  updateStepList();
+  
+  // Update diagram
+  updateDiagram();
+  
+  currentStep++;
+  
+  if(currentStep>=nodes.length){
+    chainFinished=true;
+    totalTime=Date.now()-startTime;
+    document.getElementById('proto-diagram').textContent=`思維鏈執行完成！
+總耗時：${totalTime}ms
+決策點：${decisions}
+分支探索：${branches}
+成功路徑：${Math.floor(Math.random()*3)+1}
+效率：${Math.min(100,Math.round((nodes.length/(totalTime/1000))*10))}%`;
+    addLog('✅ 思維鏈執行完成');
+  }else{
+    const speed=parseInt(document.getElementById('speed').value);
+    setTimeout(processStep,speed);
+  }
+}
+
+function updateStepList(){
+  const list=document.getElementById('step-list');
+  list.innerHTML='';
+  nodes.forEach((node,i)=>{
+    const item=document.createElement('div');
+    item.className='step-item'+(i<activeNode?' done':'')+(i===activeNode?' active':'');
+    item.innerHTML=`<div class="step-num">${i<activeNode?'✓':i===activeNode?'▶':i+1}</div>
+    <div class="step-content">
+      <div class="step-title">${node.label}</div>
+      <div class="step-desc">${node.desc}</div>
+    </div>`;
+    list.appendChild(item);
+  });
+  // Scroll to active
+  const active=list.querySelector('.active');
+  if(active)active.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+
+function updateDiagram(){
+  document.getElementById('st-nodes').textContent=nodes.length;
+  document.getElementById('st-decisions').textContent=decisions;
+  document.getElementById('st-branches').textContent=branches;
+}
+
+function addLog(msg){
+  const log=document.createElement('div');
+  log.className='step-item';
+  log.innerHTML=`<div class="step-num">📝</div><div class="step-content"><div class="step-desc">${msg}</div></div>`;
+  const list=document.getElementById('step-list');
+  list.appendChild(log);
+}
+
+function startChain(){
+  if(chainStarted)return;
+  chainStarted=true;
+  chainFinished=false;
+  currentStep=0;
+  activeNode=-1;
+  startTime=Date.now();
+  decisions=0;
+  branches=0;
+  
+  nodes=[];
+  const numSteps=generateChain();
+  
+  updateStepList();
+  updateDiagram();
+  render();
+  
+  document.getElementById('btn-start').textContent='⏳ 執行中...';
+  document.getElementById('btn-start').style.opacity='0.6';
+  
+  processStep();
+}
+
+function resetChain(){
+  chainStarted=false;
+  chainFinished=false;
+  currentStep=0;
+  activeNode=-1;
+  nodes=[];
+  edges=[];
+  decisions=0;
+  branches=0;
+  startTime=0;
+  totalTime=0;
+  
+  document.getElementById('thought-bubble').textContent='等待 Agent 啟動...';
+  document.getElementById('step-list').innerHTML='';
+  document.getElementById('proto-diagram').textContent='等待思維鏈啟動...';
+  document.getElementById('st-nodes').textContent='0';
+  document.getElementById('st-decisions').textContent='0';
+  document.getElementById('st-branches').textContent='0';
+  document.getElementById('st-time').textContent='0ms';
+  document.getElementById('st-efficiency').textContent='0%';
+  document.getElementById('btn-start').textContent='🚀 啟動思維鏈';
+  document.getElementById('btn-start').style.opacity='1';
+  
+  resize();
+  render();
+}
+
+// Slider handlers
+['depth','speed','exploration'].forEach(id=>{
+  document.getElementById(id).addEventListener('input',e=>{
+    document.getElementById(id+'-val').textContent=e.target.value+(id==='speed'?e.target.value+'ms':'');
+  });
+});
+
+// Init
+resize();
+render();
+
+// Auto render loop
+function loop(){
+  render();
+  requestAnimationFrame(loop);
+}
+loop();
+
+console.log('✅ Agent Chain of Thought 儀表板已載入！');
+</script>
+</body>
+</html>
